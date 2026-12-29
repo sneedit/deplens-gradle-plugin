@@ -2,6 +2,14 @@
 
 Notable changes, generated from Conventional Commits by [git-cliff](https://git-cliff.org/).
 
+## Unreleased
+
+[Compare changes](https://github.com/sneedit/deplens-gradle-plugin/compare/v0.3.0...HEAD)
+
+### Bug fixes
+
+- Support Gradle 9.9.4 and update build dependencies ([67d51d7](https://github.com/sneedit/deplens-gradle-plugin/commit/67d51d717e10f708e0d23fc797fea1b880fbfe1e))
+
 ## [v0.3.0](https://github.com/sneedit/deplens-gradle-plugin/releases/tag/v0.3.0) - 2026-10-25
 
 [Compare changes](https://github.com/sneedit/deplens-gradle-plugin/compare/v0.2.0...v0.3.0)

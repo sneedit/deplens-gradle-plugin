@@ -77,7 +77,8 @@ public final class NativeResolverFactory {
             try {
                 Class<?> contextType = Class.forName("org.gradle.api.internal.initialization.StandaloneDomainObjectContext");
                 Object context = contextType.getField("ANONYMOUS").get(null);
-                return (DependencyResolutionServices) DependencyManagementServices.class.getMethod("newDetachedResolver", org.gradle.api.internal.DomainObjectContext.class).invoke(services, context);
+                Class<?> domainContext = Class.forName("org.gradle.api.internal.DomainObjectContext");
+                return (DependencyResolutionServices) DependencyManagementServices.class.getMethod("newDetachedResolver", domainContext).invoke(services, context);
             } catch (ClassNotFoundException | NoSuchMethodException oldGradle) {
                 Class<?> contextType = Class.forName("org.gradle.api.internal.initialization.RootScriptDomainObjectContext");
                 Object context = contextType.getField("INSTANCE").get(null);

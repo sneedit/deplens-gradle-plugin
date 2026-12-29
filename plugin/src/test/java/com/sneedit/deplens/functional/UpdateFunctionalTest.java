@@ -1741,11 +1741,7 @@ class UpdateFunctionalTest {
         assertThat(output).doesNotContain("• org.test:managed ").contains("1 BOM-managed");
     }
 
-    /**
-     * Verifies that Spring boot aligns protobuf tools but explicit tool versions remain independent.
-     */
-    @Test
-    void springBootAlignsProtobufToolsButExplicitToolVersionsRemainIndependent() throws Exception {
+    private void springBootProtobufBuild(String classpathProperty) throws Exception {
         for (String coordinate : List.of("com.google.protobuf:protobuf-java", "com.google.protobuf:protoc",
                 "io.grpc:grpc-util", "io.grpc:protoc-gen-grpc-java")) {
             String[] parts = coordinate.split(":");
@@ -1762,7 +1758,7 @@ class UpdateFunctionalTest {
                 <dependency><groupId>io.grpc</groupId><artifactId>protoc-gen-grpc-java</artifactId><version>1.0.0</version></dependency>
                 </dependencies></dependencyManagement></project>
                 """.formatted(springBootVersion));
-        String classpath = Arrays.stream(System.getProperty("deplens.test.springProtobufClasspath").split(java.io.File.pathSeparator))
+        String classpath = Arrays.stream(System.getProperty(classpathProperty).split(java.io.File.pathSeparator))
                 .map(path -> "'" + path.replace("\\", "\\\\").replace("'", "\\'") + "'")
                 .collect(java.util.stream.Collectors.joining(", "));
         write("build.gradle", """
@@ -1776,9 +1772,30 @@ class UpdateFunctionalTest {
                 dependencies { implementation 'com.google.protobuf:protobuf-java'; implementation 'io.grpc:grpc-util' }
                 depLens { rules { gradle { pinned = true } } }
                 """.formatted(classpath));
+    }
+
+    @Test
+    void springBootLeavesUnmanagedProtocUnresolvedWithEmptyToolVersion() throws Exception {
+        springBootProtobufBuild("deplens.test.springProtobufClasspath");
+        // Protobuf 0.10.1 leaves the version empty. Boot 4.2.1 only aligns the literal "null",
+        // so protoc (unlike the gRPC tool) has no version in this BOM.
+        runWithSpringBoot("depLensCheck");
+        JsonObject report = report("depLensCheck");
+        assertThat(report.get("checksComplete").getAsBoolean()).isFalse();
+        assertThat(entry(report, "com.google.protobuf:protoc", ":").getAsJsonArray("statuses").toString())
+                .contains("FAILED").doesNotContain("BOM_MANAGED", "VERSION_ALIGNED");
+        assertThat(entry(report, "io.grpc:protoc-gen-grpc-java", ":").getAsJsonArray("statuses").toString())
+                .contains("BOM_MANAGED").doesNotContain("FAILED", "VERSION_ALIGNED");
+        for (String coordinate : List.of("com.google.protobuf:protoc", "io.grpc:protoc-gen-grpc-java"))
+            assertThat(entry(report, coordinate, ":").getAsJsonObject("versionAlignments").size()).isZero();
+    }
+
+    @Test
+    void springBootAlignsProtobufToolsButExplicitToolVersionsRemainIndependent() throws Exception {
+        springBootProtobufBuild("deplens.test.legacySpringProtobufClasspath");
         String output = plain(runWithSpringBoot("depLensCheck"));
         JsonObject report = report("depLensCheck");
-        assertThat(report.get("checksComplete").getAsBoolean()).isTrue();
+        assertThat(report.get("checksComplete").getAsBoolean()).withFailMessage("%s", output).isTrue();
         for (String coordinate : List.of("com.google.protobuf:protoc", "io.grpc:protoc-gen-grpc-java")) {
             JsonObject tool = entry(report, coordinate, ":");
             assertThat(tool.getAsJsonArray("statuses").toString()).contains("BOM_MANAGED").doesNotContain("UPDATE_AVAILABLE", "NOT_CHECKED");

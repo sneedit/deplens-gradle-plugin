@@ -32,8 +32,21 @@ def springKotlinTestDependencies = configurations.dependencyScope('springKotlinT
 def springProtobufTestConfiguration = configurations.resolvable('springProtobufTestClasspath') {
     extendsFrom(springProtobufTestDependencies.get())
 }
+// Boot 4.2.1 requires the literal "null" selector emitted by Protobuf 0.10.0 for tool alignment.
+def legacySpringProtobufTestConfiguration = configurations.resolvable('legacySpringProtobufTestClasspath') {
+    extendsFrom(springProtobufTestDependencies.get())
+    resolutionStrategy.force 'com.google.protobuf:protobuf-gradle-plugin:0.10.0'
+}
+def testGradleVersion = providers.gradleProperty('testGradleVersion').getOrElse(gradle.gradleVersion)
 def springKotlinTestConfiguration = configurations.resolvable('springKotlinTestClasspath') {
     extendsFrom(springKotlinTestDependencies.get())
+    // Select the Kotlin plugin variant for the Gradle runtime used by TestKit.
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+        attribute(GradlePluginApiVersion.GRADLE_PLUGIN_API_VERSION_ATTRIBUTE,
+                objects.named(GradlePluginApiVersion, testGradleVersion))
+    }
 }
 
 dependencies {
@@ -74,8 +87,9 @@ tasks.named('test') {
     systemProperty 'deplens.test.kotlinVersion', libs.versions.kotlin.get()
     systemProperty 'deplens.test.springBootVersion', libs.versions.springBoot.get()
     jvmArgumentProviders.add(new TestPluginClasspathArguments(
-            springProtobufTestConfiguration.get(), springKotlinTestConfiguration.get()))
-    systemProperty "deplens.test.gradleVersion", providers.gradleProperty("testGradleVersion").getOrElse(gradle.gradleVersion)
+            springProtobufTestConfiguration.get(), legacySpringProtobufTestConfiguration.get(),
+            springKotlinTestConfiguration.get()))
+    systemProperty 'deplens.test.gradleVersion', testGradleVersion
     javaLauncher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(providers.gradleProperty('testJavaVersion').getOrElse('21'))
     }
@@ -85,16 +99,24 @@ tasks.named('test') {
 // Resolve fixture plugins when tests run, and declare their files as test inputs.
 class TestPluginClasspathArguments implements CommandLineArgumentProvider {
     private final FileCollection springProtobufClasspath
+    private final FileCollection legacySpringProtobufClasspath
     private final FileCollection springKotlinClasspath
 
-    TestPluginClasspathArguments(FileCollection springProtobufClasspath, FileCollection springKotlinClasspath) {
+    TestPluginClasspathArguments(FileCollection springProtobufClasspath, FileCollection legacySpringProtobufClasspath,
+                                 FileCollection springKotlinClasspath) {
         this.springProtobufClasspath = springProtobufClasspath
+        this.legacySpringProtobufClasspath = legacySpringProtobufClasspath
         this.springKotlinClasspath = springKotlinClasspath
     }
 
     @Classpath
     FileCollection getSpringProtobufClasspath() {
         return springProtobufClasspath
+    }
+
+    @Classpath
+    FileCollection getLegacySpringProtobufClasspath() {
+        return legacySpringProtobufClasspath
     }
 
     @Classpath
@@ -106,6 +128,7 @@ class TestPluginClasspathArguments implements CommandLineArgumentProvider {
     Iterable<String> asArguments() {
         return [
                 "-Ddeplens.test.springProtobufClasspath=${springProtobufClasspath.asPath}".toString(),
+                "-Ddeplens.test.legacySpringProtobufClasspath=${legacySpringProtobufClasspath.asPath}".toString(),
                 "-Ddeplens.test.springKotlinClasspath=${springKotlinClasspath.asPath}".toString()
         ]
     }
